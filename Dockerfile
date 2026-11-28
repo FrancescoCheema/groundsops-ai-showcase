@@ -4,8 +4,10 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1
 
 WORKDIR /app
+# Apply every pending Debian security fix, not just named packages, so a CVE fixed
+# upstream after the base image was published never ships in our image.
 RUN apt-get update \
-    && apt-get install --only-upgrade -y --no-install-recommends zlib1g \
+    && apt-get upgrade -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
 COPY pyproject.toml README.md ./
 COPY src ./src
