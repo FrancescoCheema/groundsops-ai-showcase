@@ -19,6 +19,14 @@ updates:
         update-types: [patch]
       npm-minor:
         update-types: [minor]
+    ignore:
+      # New TypeScript majors (7+) are not yet supported by typescript-eslint (used by Next.js lint).
+      # Remove this once eslint-config-next supports it.
+      - dependency-name: "typescript"
+        update-types: [version-update:semver-major]
+      # ESLint 10 is not supported by eslint-config-next 15; move together with Next.js 16.
+      - dependency-name: "eslint"
+        update-types: [version-update:semver-major]
     labels: [dependencies, security]
   - package-ecosystem: docker
     directory: /
