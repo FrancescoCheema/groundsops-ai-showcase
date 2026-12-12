@@ -44,6 +44,16 @@ export function QuoteBuilder({
   const [priority, setPriority] = useState<WorkOrder["priority"]>("normal");
   const [customerInstructions, setCustomerInstructions] = useState("");
 
+  function applyEstimate(record: GenerationMaterialEstimate) {
+    setEstimate(record);
+    setItems([
+      { description: `${record.material_type.charAt(0).toUpperCase()}${record.material_type.slice(1)} materials`, category: "material", quantity: record.order_quantity, unit: record.material_unit, unit_price: record.unit_price },
+      { description: "Installation labour", category: "labour", quantity: record.labour_hours, unit: "hour", unit_price: record.labour_rate },
+      ...(Number(record.delivery_cost) > 0 ? [{ description: "Delivery", category: "delivery" as const, quantity: "1", unit: "delivery", unit_price: record.delivery_cost }] : []),
+    ]);
+    setTax(record.tax_rate);
+  }
+
   useEffect(() => {
     void request<Quote[]>("/api/v1/quotes", token)
       .then((records) => setQuotes(records.filter((record) => record.generation_job_id === jobId)))
@@ -68,16 +78,6 @@ export function QuoteBuilder({
     window.addEventListener("groundsops:estimate-saved", onSaved);
     return () => window.removeEventListener("groundsops:estimate-saved", onSaved);
   }, [jobId]);
-
-  function applyEstimate(record: GenerationMaterialEstimate) {
-    setEstimate(record);
-    setItems([
-      { description: `${record.material_type.charAt(0).toUpperCase()}${record.material_type.slice(1)} materials`, category: "material", quantity: record.order_quantity, unit: record.material_unit, unit_price: record.unit_price },
-      { description: "Installation labour", category: "labour", quantity: record.labour_hours, unit: "hour", unit_price: record.labour_rate },
-      ...(Number(record.delivery_cost) > 0 ? [{ description: "Delivery", category: "delivery" as const, quantity: "1", unit: "delivery", unit_price: record.delivery_cost }] : []),
-    ]);
-    setTax(record.tax_rate);
-  }
 
   const preview = useMemo(() => {
     const subtotal = items.reduce((sum, item) => sum + Number(item.quantity || 0) * Number(item.unit_price || 0), 0);
