@@ -16,7 +16,7 @@
     "ios:open": "npx cap open ios"
   },
   "dependencies": {
-    "lucide-react": "^1.94.0",
+    "lucide-react": "^1.95.0",
     "next": "^16.5.3",
     "qrcode": "^1.5.4",
     "react": "^19.1.1",
