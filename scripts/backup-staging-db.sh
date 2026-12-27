@@ -19,6 +19,19 @@ set -a
 source "$env_file"
 set +a
 
+# Report a failed backup straight away instead of waiting for the age check.
+container_file=""
+finish() {
+  local exit_code=$?
+  if [[ -n "$container_file" ]]; then
+    compose exec -T db rm -f "$container_file" </dev/null >/dev/null 2>&1 || true
+  fi
+  if (( exit_code != 0 )); then
+    "$project_dir/scripts/alert-staging.sh" "database_backup_failed" "{\"exit_code\":$exit_code}" || true
+  fi
+}
+trap finish EXIT
+
 compose() {
   docker compose --env-file "$env_file" -f docker-compose.staging.yml "$@"
 }
@@ -33,7 +46,6 @@ mkdir -p "$backup_dir"
 timestamp="$(date -u +%Y%m%dT%H%M%SZ)"
 backup_file="$backup_dir/groundsops-$timestamp.dump"
 container_file="/tmp/groundsops-$timestamp.dump"
-trap 'compose exec -T db rm -f "$container_file" </dev/null >/dev/null 2>&1 || true' EXIT
 
 # Dump and verify inside the container, then copy the file out. Streaming the dump
 # through `docker compose exec` stdout can silently produce an empty file when the
@@ -56,6 +68,8 @@ AWS_SECRET_ACCESS_KEY="$S3_SECRET_ACCESS_KEY" \
 AWS_DEFAULT_REGION="$AWS_REGION" \
   aws s3 cp "$backup_file" "$BACKUP_S3_URI/$(basename "$backup_file")" \
   --sse AES256
+# Proof of the off-site copy, read by monitor-staging.sh.
+touch "$backup_file.uploaded"
 
 find "$backup_dir" -type f -name 'groundsops-*.dump*' -mtime +7 -delete
 echo "Uploaded encrypted database backup: $(basename "$backup_file") ($local_size bytes)"

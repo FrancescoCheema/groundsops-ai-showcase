@@ -14,12 +14,19 @@ cd "$project_dir"
 
 disk_percent="$(df -P / | awk 'NR == 2 {gsub("%", "", $5); print $5}')"
 memory_percent="$(free | awk '/Mem:/ {printf "%.0f", ($3 / $2) * 100}')"
-backup_file="$(find "$backup_dir" -type f -name 'groundsops-*.dump' -printf '%T@ %p\n' 2>/dev/null | sort -nr | head -1 | cut -d' ' -f2-)"
-backup_age_hours=-1
-if [[ -n "$backup_file" ]]; then
-  backup_modified="$(stat -c %Y "$backup_file")"
-  backup_age_hours="$(( ($(date +%s) - backup_modified) / 3600 ))"
-fi
+# Age in hours of the newest file matching a pattern, or -1 if there is none.
+newest_age_hours() {
+  local newest
+  newest="$(find "$backup_dir" -type f -name "$1" -printf '%T@ %p\n' 2>/dev/null | sort -nr | head -1 | cut -d' ' -f2-)"
+  if [[ -z "$newest" ]]; then
+    echo -1
+  else
+    echo "$(( ($(date +%s) - $(stat -c %Y "$newest")) / 3600 ))"
+  fi
+}
+backup_age_hours="$(newest_age_hours 'groundsops-*.dump')"
+# A local dump does not survive losing the server, so the S3 copy is checked separately.
+offsite_backup_age_hours="$(newest_age_hours 'groundsops-*.dump.uploaded')"
 
 failures=()
 if (( disk_percent >= disk_threshold )); then
@@ -31,13 +38,22 @@ fi
 if (( backup_age_hours < 0 || backup_age_hours > backup_max_age_hours )); then
   failures+=("backup_age")
 fi
+if (( offsite_backup_age_hours < 0 || offsite_backup_age_hours > backup_max_age_hours )); then
+  failures+=("offsite_backup_age")
+fi
 
 compose=(docker compose --env-file "$env_file" -f docker-compose.staging.yml)
-for service in db api web; do
+for service in db clamav api web; do
   container_id="$("${compose[@]}" ps -q "$service")"
-  if [[ -z "$container_id" ]] || [[ "$(docker inspect -f '{{.State.Status}}' "$container_id")" != "running" ]]; then
-    failures+=("container_$service")
+  state="missing"
+  if [[ -n "$container_id" ]]; then
+    state="$(docker inspect -f '{{.State.Status}}{{if .State.Health}} {{.State.Health.Status}}{{end}}' "$container_id")"
   fi
+  # A container without a health check only reports "running".
+  case "$state" in
+    running | "running healthy" | "running starting") ;;
+    *) failures+=("container_$service") ;;
+  esac
 done
 
 if ! curl --fail --silent --show-error --max-time 10 "https://${APP_DOMAIN}/ready" >/dev/null; then
@@ -49,7 +65,7 @@ if (( ${#failures[@]} > 0 )); then
   status="unhealthy"
 fi
 failure_csv="$(IFS=,; echo "${failures[*]:-}")"
-message="{\"event\":\"staging_monitor\",\"status\":\"$status\",\"disk_percent\":$disk_percent,\"memory_percent\":$memory_percent,\"backup_age_hours\":$backup_age_hours,\"failures\":\"$failure_csv\"}"
+message="{\"event\":\"staging_monitor\",\"status\":\"$status\",\"disk_percent\":$disk_percent,\"memory_percent\":$memory_percent,\"backup_age_hours\":$backup_age_hours,\"offsite_backup_age_hours\":$offsite_backup_age_hours,\"failures\":\"$failure_csv\"}"
 logger --tag groundsops-monitor -- "$message"
 echo "$message"
 
