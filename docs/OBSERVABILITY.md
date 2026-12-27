@@ -6,8 +6,10 @@
   status, latency, and environment. Query strings and request bodies are not
   logged.
 - Docker JSON logs rotate at 10 MB with three files retained per container.
-- `groundsops-monitor.timer` checks disk, memory, container state, public
-  readiness, and backup age every five minutes.
+- `groundsops-monitor.timer` checks disk, memory, container state and health
+  (including the virus scanner), public readiness, and the age of the newest
+  local and off-site backups every five minutes.
+- A failed backup sends a `database_backup_failed` alert immediately.
 - `groundsops-backup.timer` creates an encrypted PostgreSQL backup every day.
 - `Monitor staging` checks public readiness from a GitHub-hosted runner every
   fifteen minutes.
@@ -31,10 +33,16 @@ docker compose --env-file .env.staging -f docker-compose.staging.yml logs --tail
 - `disk_usage`: inspect `df -h`, Docker images, and `/opt/groundsops/backups`.
 - `memory_usage`: inspect `free -h` and `docker stats --no-stream`.
 - `backup_age`: run the backup service and verify the S3 upload.
-- `container_*`: inspect Compose status and the affected container logs.
+- `offsite_backup_age` or `database_backup_failed`: the newest dump did not reach
+  S3. Check `BACKUP_S3_URI`, the bucket and the access key, then run the backup
+  service.
+- `container_*`: inspect Compose status and the affected container logs. With
+  `container_clamav`, every file upload is being refused.
 - `public_readiness`: inspect API/database health, Caddy, DNS, and TLS.
 - Lightsail status-check alarm: inspect the AWS console before rebooting.
 - High CPU or low burst capacity: inspect container load and consider moving
   to a larger Lightsail bundle if sustained.
+
+Failure drills and what they changed are in [postmortems](postmortems/README.md).
 
 Never delete the newest verified backup while investigating an incident.

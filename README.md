@@ -176,6 +176,7 @@ See the [operations runbook](docs/OBSERVABILITY.md) and [billing setup](docs/BIL
 - [Field accuracy test: photo measurement vs. tape measure](docs/FIELD_ACCURACY_TEST.md)
 - [Domain and DNS (groundsopsai.ca)](docs/DOMAIN.md)
 - [Data retention](docs/DATA_RETENTION.md)
+- [Postmortems from three failure drills](docs/postmortems/README.md)
 - [Recovery runbook](docs/RECOVERY.md)
 - [Controlled beta runbook](docs/BETA_RUNBOOK.md)
 - [Public release checklist](docs/PUBLIC_RELEASE_CHECKLIST.md)
