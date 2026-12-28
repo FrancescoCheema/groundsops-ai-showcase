@@ -177,6 +177,7 @@ See the [operations runbook](docs/OBSERVABILITY.md) and [billing setup](docs/BIL
 - [Domain and DNS (groundsopsai.ca)](docs/DOMAIN.md)
 - [Data retention](docs/DATA_RETENTION.md)
 - [Postmortems from three failure drills](docs/postmortems/README.md)
+- [Server build with Ansible](infra/ansible/README.md)
 - [Recovery runbook](docs/RECOVERY.md)
 - [Controlled beta runbook](docs/BETA_RUNBOOK.md)
 - [Public release checklist](docs/PUBLIC_RELEASE_CHECKLIST.md)

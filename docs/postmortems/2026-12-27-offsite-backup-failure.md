@@ -63,4 +63,4 @@ After the bucket name was corrected, a new backup was uploaded, downloaded from 
 
 ## Follow-up
 
-- [ ] Restore the newest S3 backup on a schedule. The marker proves the upload finished, not that the file can be restored.
+- [x] Restore the newest S3 backup on a schedule. The marker proves the upload finished, not that the file can be restored. Done on 28 December with `scripts/verify-offsite-backup.sh` and a weekly timer.

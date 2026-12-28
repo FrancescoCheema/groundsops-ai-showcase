@@ -23,11 +23,16 @@ Follow [LIGHTSAIL_STAGING.md](LIGHTSAIL_STAGING.md) on the new instance, with tw
 
 - Put the settings in `/opt/groundsops/app/.env.production` (copy `.env.staging.example`), using the
   **production** Cognito, S3 and Stripe live values and a new database password.
-- Every script reads `GROUNDSOPS_ENV_FILE`; set it to `.env.production` for systemd timers:
+- Every script reads `GROUNDSOPS_ENV_FILE`. The [Ansible playbook](../infra/ansible/README.md) sets it for the
+  systemd timers from `groundsops_env_file`. By hand, use `sudo systemctl edit` on `groundsops-backup.service`,
+  `groundsops-monitor.service` and `groundsops-restore-check.service`:
 
-```bash
-sudo systemctl edit groundsops-backup.service   # add: [Service] Environment=GROUNDSOPS_ENV_FILE=.env.production
-sudo systemctl edit groundsops-monitor.service  # same line
+```ini
+[Service]
+Environment=GROUNDSOPS_ENV_FILE=.env.production
+# groundsops-monitor.service only. The unit names .env.staging, which production does not have.
+EnvironmentFile=
+EnvironmentFile=/opt/groundsops/app/.env.production
 ```
 
 ## 3. Register the production runner

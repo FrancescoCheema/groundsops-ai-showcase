@@ -11,6 +11,9 @@
   local and off-site backups every five minutes.
 - A failed backup sends a `database_backup_failed` alert immediately.
 - `groundsops-backup.timer` creates an encrypted PostgreSQL backup every day.
+- `groundsops-restore-check.timer` restores the newest off-site backup into a
+  throwaway database every week and sends `offsite_restore_check_failed` if it
+  cannot.
 - `Monitor staging` checks public readiness from a GitHub-hosted runner every
   fifteen minutes.
 - Lightsail alarms cover host status checks, sustained CPU, and low burst
@@ -36,6 +39,8 @@ docker compose --env-file .env.staging -f docker-compose.staging.yml logs --tail
 - `offsite_backup_age` or `database_backup_failed`: the newest dump did not reach
   S3. Check `BACKUP_S3_URI`, the bucket and the access key, then run the backup
   service.
+- `offsite_restore_check_failed`: run `scripts/verify-offsite-backup.sh` by hand
+  to see the reason. Until it passes, assume there is no usable off-site backup.
 - `container_*`: inspect Compose status and the affected container logs. With
   `container_clamav`, every file upload is being refused.
 - `public_readiness`: inspect API/database health, Caddy, DNS, and TLS.
