@@ -73,7 +73,10 @@ check() {
   shift
   if "$@" >/dev/null 2>&1; then echo "ok    $label"; else echo "FAIL  $label" >&2; failed=1; fi
 }
-sshd_has() { on_server sshd -T | grep -qix "$1"; }
+# Read everything first: grep -q stops at the first match, and pipefail would then
+# report the interrupted sshd as a failure.
+sshd_settings="$(on_server sshd -T)"
+sshd_has() { grep -qix "$1" <<<"$sshd_settings"; }
 failed=0
 
 check "root cannot sign in" sshd_has "permitrootlogin no"
