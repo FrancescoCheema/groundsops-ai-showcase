@@ -1,0 +1,27 @@
+name: Server build
+
+# Builds a throwaway server with the Ansible playbook, twice, and checks the result.
+on:
+  push:
+    paths:
+      - infra/ansible/**
+      - infra/systemd/**
+      - .github/workflows/server-build.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ansible:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: python -m pip install ansible ansible-lint
+      - run: ansible-lint
+        working-directory: infra/ansible
+      - run: infra/ansible/test/run.sh
