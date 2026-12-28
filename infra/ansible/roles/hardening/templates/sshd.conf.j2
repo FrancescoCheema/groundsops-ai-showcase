@@ -1,0 +1,8 @@
+# {{ ansible_managed }}
+PermitRootLogin no
+PasswordAuthentication no
+KbdInteractiveAuthentication no
+AllowUsers {{ groundsops_ssh_users | join(' ') }}
+MaxAuthTries 4
+LoginGraceTime 30
+X11Forwarding no

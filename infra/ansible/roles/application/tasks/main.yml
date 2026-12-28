@@ -1,0 +1,64 @@
+---
+# Prepares the checkout and its secrets. The first deployment, and every one after
+# it, is done by scripts/deploy-staging.sh, so there is only one way to deploy.
+
+- name: Create the SSH directory of the deploy user
+  ansible.builtin.file:
+    path: "~{{ groundsops_deploy_user }}/.ssh"
+    state: directory
+    owner: "{{ groundsops_deploy_user }}"
+    group: "{{ groundsops_deploy_user }}"
+    mode: "0700"
+
+# Published at https://api.github.com/meta
+- name: Trust the GitHub host key
+  ansible.builtin.known_hosts:
+    name: github.com
+    path: /etc/ssh/ssh_known_hosts
+    key: github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl
+
+- name: Install the read-only deploy key
+  ansible.builtin.copy:
+    src: "{{ groundsops_deploy_key_src }}"
+    dest: "~{{ groundsops_deploy_user }}/.ssh/groundsops_deploy"
+    owner: "{{ groundsops_deploy_user }}"
+    group: "{{ groundsops_deploy_user }}"
+    mode: "0600"
+    force: false
+  no_log: true
+  when: groundsops_deploy_key_src | length > 0
+
+# Only the first checkout. Deployments move it forward from there.
+- name: Check out the application
+  ansible.builtin.git:
+    repo: "{{ groundsops_repo }}"
+    dest: "{{ groundsops_app_dir }}"
+    version: "{{ groundsops_branch }}"
+    key_file: "~/.ssh/groundsops_deploy"
+    update: false
+  become: true
+  become_user: "{{ groundsops_deploy_user }}"
+
+- name: Install the environment file
+  ansible.builtin.copy:
+    src: "{{ groundsops_env_file_src }}"
+    dest: "{{ groundsops_app_dir }}/{{ groundsops_env_file }}"
+    owner: "{{ groundsops_deploy_user }}"
+    group: "{{ groundsops_deploy_group }}"
+    mode: "0640"
+    force: false
+  no_log: true
+  when: groundsops_env_file_src | length > 0
+
+- name: Check for the environment file
+  ansible.builtin.stat:
+    path: "{{ groundsops_app_dir }}/{{ groundsops_env_file }}"
+  register: application_env_file
+
+- name: Keep the environment file private
+  ansible.builtin.file:
+    path: "{{ groundsops_app_dir }}/{{ groundsops_env_file }}"
+    owner: "{{ groundsops_deploy_user }}"
+    group: "{{ groundsops_deploy_group }}"
+    mode: "0640"
+  when: application_env_file.stat.exists

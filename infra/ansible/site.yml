@@ -1,0 +1,36 @@
+---
+# Build a GroundsOps server, or bring an existing one back in line. Safe to repeat.
+- name: Build the GroundsOps server
+  hosts: all
+  become: true
+
+  pre_tasks:
+    - name: Check the operating system
+      ansible.builtin.assert:
+        that:
+          - ansible_facts['distribution'] == 'Ubuntu'
+          - ansible_facts['distribution_version'] == '24.04'
+        fail_msg: These roles are written for Ubuntu 24.04.
+        quiet: true
+
+    - name: Require an SSH allow list
+      ansible.builtin.assert:
+        that:
+          - groundsops_ssh_cidrs | length > 0
+          - "'0.0.0.0/0' not in groundsops_ssh_cidrs"
+        fail_msg: Set groundsops_ssh_cidrs to your own address, for example ["203.0.113.10/32"].
+        quiet: true
+
+  roles:
+    - role: groundsops
+      tags: [always]
+    - role: base
+      tags: [base]
+    - role: docker
+      tags: [docker]
+    - role: hardening
+      tags: [hardening]
+    - role: application
+      tags: [application]
+    - role: monitoring
+      tags: [monitoring]

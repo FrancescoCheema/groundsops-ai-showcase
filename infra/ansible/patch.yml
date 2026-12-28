@@ -1,0 +1,50 @@
+---
+# Install every available update now, one server at a time. Security updates are also
+# installed automatically each day; this covers the rest, Docker included.
+- name: Patch the servers
+  hosts: all
+  become: true
+  serial: 1
+  any_errors_fatal: true
+
+  roles:
+    - role: groundsops
+
+  tasks:
+    - name: Check whether the application is deployed
+      ansible.builtin.command:
+        cmd: >-
+          docker compose --env-file {{ groundsops_env_file }}
+          -f docker-compose.staging.yml ps --status running --quiet db
+        chdir: "{{ groundsops_app_dir }}"
+      environment:
+        GROUNDSOPS_ENV_FILE: "{{ groundsops_env_file }}"
+      register: patch_database
+      changed_when: false
+      failed_when: false
+
+    - name: Back up the database first
+      ansible.builtin.command: "{{ groundsops_app_dir }}/scripts/backup-staging-db.sh"
+      environment:
+        GROUNDSOPS_ENV_FILE: "{{ groundsops_env_file }}"
+      when: patch_database.stdout | length > 0
+      changed_when: true
+
+    - name: Install all updates
+      ansible.builtin.apt:
+        upgrade: dist
+        update_cache: true
+        autoremove: true
+
+    - name: Check whether a reboot is needed
+      ansible.builtin.stat:
+        path: /var/run/reboot-required
+      register: patch_reboot
+
+    - name: Reboot
+      ansible.builtin.reboot:
+      when: patch_reboot.stat.exists
+
+    - name: Wait until the application is ready
+      ansible.builtin.include_tasks: tasks/wait-ready.yml
+      when: patch_database.stdout | length > 0

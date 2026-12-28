@@ -1,0 +1,8 @@
+[Unit]
+Description=Restore the newest GroundsOps off-site backup into a throwaway database
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/opt/groundsops/app/scripts/verify-offsite-backup.sh

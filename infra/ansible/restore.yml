@@ -1,0 +1,80 @@
+---
+# Without extra variables this only tests the newest off-site backup and changes nothing.
+#
+# To replace the live database, name the backup the check reported:
+#   ansible-playbook restore.yml --limit staging \
+#     -e restore_backup=groundsops-<timestamp>.dump -e restore_confirm=RESTORE_GROUNDSOPS
+- name: Restore from the off-site backup
+  hosts: all
+  become: true
+  serial: 1
+  any_errors_fatal: true
+
+  vars:
+    restore_backup: ""
+    restore_confirm: ""
+
+  roles:
+    - role: groundsops
+
+  environment:
+    GROUNDSOPS_ENV_FILE: "{{ groundsops_env_file }}"
+
+  tasks:
+    # The damaged database is backed up before it is replaced, and that copy becomes the
+    # newest. "Restore the newest" would bring the damage back on a second attempt.
+    - name: Require a named backup before replacing live data
+      ansible.builtin.assert:
+        that: restore_backup | length > 0
+        fail_msg: Set restore_backup to the backup you want, not just restore_confirm.
+        quiet: true
+      when: restore_confirm == 'RESTORE_GROUNDSOPS'
+
+    - name: Restore the backup into a throwaway database
+      ansible.builtin.command:
+        argv: "{{ [groundsops_app_dir ~ '/scripts/verify-offsite-backup.sh'] + ([restore_backup] if restore_backup else []) }}"
+      register: restore_check
+      changed_when: false
+
+    - name: Show the result
+      ansible.builtin.debug:
+        msg: "{{ restore_check.stdout_lines[-1] | from_json }}"
+
+    - name: Replace the live database
+      when: restore_confirm == 'RESTORE_GROUNDSOPS'
+      vars:
+        restore_path: "{{ groundsops_backup_dir }}/restore-{{ restore_backup }}"
+      block:
+        - name: Back up the current database, in case the restore was a mistake
+          ansible.builtin.command: "{{ groundsops_app_dir }}/scripts/backup-staging-db.sh"
+          changed_when: true
+          when: not (restore_skip_safety_backup | default(false) | bool)
+
+        - name: Download the backup
+          ansible.builtin.shell: |
+            set -eu
+            umask 077
+            set -a
+            . "./{{ groundsops_env_file }}"
+            set +a
+            AWS_ACCESS_KEY_ID="$S3_ACCESS_KEY_ID" \
+            AWS_SECRET_ACCESS_KEY="$S3_SECRET_ACCESS_KEY" \
+            AWS_DEFAULT_REGION="$AWS_REGION" \
+              aws s3 cp --only-show-errors "$BACKUP_S3_URI/{{ restore_backup }}" "{{ restore_path }}"
+          args:
+            chdir: "{{ groundsops_app_dir }}"
+          changed_when: true
+
+        - name: Restore the live database
+          ansible.builtin.command: "{{ groundsops_app_dir }}/scripts/restore-staging.sh {{ restore_path }}"
+          environment:
+            CONFIRM_RESTORE: RESTORE_GROUNDSOPS
+          changed_when: true
+
+        - name: Wait until the application is ready
+          ansible.builtin.include_tasks: tasks/wait-ready.yml
+      always:
+        - name: Remove the downloaded copy
+          ansible.builtin.file:
+            path: "{{ restore_path }}"
+            state: absent

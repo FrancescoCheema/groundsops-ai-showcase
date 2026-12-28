@@ -1,0 +1,15 @@
+---
+- name: Reload ssh
+  ansible.builtin.systemd_service:
+    name: ssh
+    state: reloaded
+
+- name: Restart fail2ban
+  ansible.builtin.systemd_service:
+    name: fail2ban
+    state: restarted
+
+# --ignore skips keys the kernel does not have, for servers without IPv6.
+- name: Load kernel options
+  ansible.builtin.command: sysctl --ignore --load=/etc/sysctl.d/99-groundsops.conf
+  changed_when: true

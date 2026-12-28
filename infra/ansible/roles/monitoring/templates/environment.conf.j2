@@ -1,0 +1,7 @@
+# {{ ansible_managed }}
+[Service]
+Environment=GROUNDSOPS_ENV_FILE={{ groundsops_env_file }}
+{% if item == 'groundsops-monitor' %}
+EnvironmentFile=
+EnvironmentFile={{ groundsops_app_dir }}/{{ groundsops_env_file }}
+{% endif %}

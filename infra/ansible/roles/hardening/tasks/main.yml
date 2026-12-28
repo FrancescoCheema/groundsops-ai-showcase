@@ -1,0 +1,113 @@
+---
+- name: Install security packages
+  ansible.builtin.apt:
+    name:
+      - fail2ban
+      - python3-systemd
+      - ufw
+
+# SSH -----------------------------------------------------------------------
+
+- name: Look for the SSH keys of the allowed users
+  ansible.builtin.command: "sh -c 'test -s ~{{ item }}/.ssh/authorized_keys'"
+  loop: "{{ groundsops_ssh_users }}"
+  register: hardening_ssh_keys
+  changed_when: false
+  failed_when: false
+
+- name: Stop before locking everyone out
+  ansible.builtin.assert:
+    that: hardening_ssh_keys.results | selectattr('rc', 'equalto', 0) | list | length > 0
+    fail_msg: None of the allowed SSH users has a key. Password sign-in was left as it is.
+    quiet: true
+
+# sshd keeps the first value it reads, so this file has to sort before
+# 50-cloud-init.conf.
+- name: Harden the SSH server
+  ansible.builtin.template:
+    src: sshd.conf.j2
+    dest: /etc/ssh/sshd_config.d/00-groundsops.conf
+    mode: "0600"
+    validate: /usr/sbin/sshd -t -f %s
+  notify: Reload ssh
+
+# Firewall ------------------------------------------------------------------
+# A second layer behind the Lightsail firewall. Docker publishes ports 80 and 443
+# through its own rules, which ufw does not filter.
+
+- name: Allow SSH from the administrators
+  community.general.ufw:
+    rule: allow
+    port: "22"
+    proto: tcp
+    src: "{{ item }}"
+  loop: "{{ groundsops_ssh_cidrs }}"
+
+- name: Allow web traffic
+  community.general.ufw:
+    rule: allow
+    port: "{{ item.port }}"
+    proto: "{{ item.proto }}"
+  loop:
+    - { port: "80", proto: tcp }
+    - { port: "443", proto: tcp }
+    - { port: "443", proto: udp }
+
+- name: Block all other incoming traffic
+  community.general.ufw:
+    state: enabled
+    default: deny
+    direction: incoming
+
+- name: Ban addresses that keep failing to sign in
+  ansible.builtin.template:
+    src: fail2ban.local.j2
+    dest: /etc/fail2ban/jail.d/groundsops.local
+    mode: "0644"
+  notify: Restart fail2ban
+
+- name: Start fail2ban at boot
+  ansible.builtin.systemd_service:
+    name: fail2ban
+    enabled: true
+    state: started
+
+# Kernel --------------------------------------------------------------------
+
+- name: Set kernel options
+  ansible.builtin.copy:
+    dest: /etc/sysctl.d/99-groundsops.conf
+    content: |
+      vm.swappiness=10
+      kernel.dmesg_restrict=1
+      kernel.kptr_restrict=2
+      net.ipv4.tcp_syncookies=1
+      net.ipv4.conf.all.accept_redirects=0
+      net.ipv4.conf.default.accept_redirects=0
+      net.ipv4.conf.all.send_redirects=0
+      net.ipv4.conf.default.send_redirects=0
+      net.ipv4.conf.all.accept_source_route=0
+      net.ipv6.conf.all.accept_redirects=0
+      net.ipv6.conf.default.accept_redirects=0
+    mode: "0644"
+  notify: Load kernel options
+
+# Patching ------------------------------------------------------------------
+
+- name: Turn on daily security updates
+  ansible.builtin.copy:
+    dest: /etc/apt/apt.conf.d/20auto-upgrades
+    content: |
+      APT::Periodic::Update-Package-Lists "1";
+      APT::Periodic::Unattended-Upgrade "1";
+      APT::Periodic::AutocleanInterval "7";
+    mode: "0644"
+
+- name: Reboot after updates that need it
+  ansible.builtin.copy:
+    dest: /etc/apt/apt.conf.d/52groundsops-upgrades
+    content: |
+      Unattended-Upgrade::Remove-Unused-Kernel-Packages "true";
+      Unattended-Upgrade::Automatic-Reboot "{{ groundsops_auto_reboot | bool | lower }}";
+      Unattended-Upgrade::Automatic-Reboot-Time "{{ groundsops_auto_reboot_time }}";
+    mode: "0644"

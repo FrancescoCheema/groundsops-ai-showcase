@@ -1,0 +1,47 @@
+---
+- name: Install the systemd units
+  ansible.builtin.copy:
+    src: "{{ playbook_dir }}/../systemd/{{ item[0] }}.{{ item[1] }}"
+    dest: "/etc/systemd/system/{{ item[0] }}.{{ item[1] }}"
+    mode: "0644"
+  loop: "{{ monitoring_units | product(['service', 'timer']) | list }}"
+  notify: Reload systemd
+
+- name: Create the unit override directories
+  ansible.builtin.file:
+    path: "/etc/systemd/system/{{ item }}.service.d"
+    state: directory
+    mode: "0755"
+  loop: "{{ monitoring_units }}"
+
+# The units name .env.staging. This points them at the file this server uses.
+- name: Select the environment file for each unit
+  ansible.builtin.template:
+    src: environment.conf.j2
+    dest: "/etc/systemd/system/{{ item }}.service.d/10-environment.conf"
+    mode: "0644"
+  loop: "{{ monitoring_units }}"
+  notify: Reload systemd
+
+- name: Load new units now
+  ansible.builtin.meta: flush_handlers
+
+- name: Check for the environment file
+  ansible.builtin.stat:
+    path: "{{ groundsops_app_dir }}/{{ groundsops_env_file }}"
+  register: monitoring_env_file
+
+- name: Start the timers
+  ansible.builtin.systemd_service:
+    name: "{{ item }}.timer"
+    enabled: true
+    state: started
+  loop: "{{ monitoring_units }}"
+  when: monitoring_env_file.stat.exists
+
+- name: Explain what is missing
+  ansible.builtin.debug:
+    msg: >-
+      {{ groundsops_app_dir }}/{{ groundsops_env_file }} does not exist, so the timers were not started.
+      Create it, then run this playbook again.
+  when: not monitoring_env_file.stat.exists

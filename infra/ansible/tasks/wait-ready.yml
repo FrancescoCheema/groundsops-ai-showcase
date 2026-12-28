@@ -1,0 +1,15 @@
+---
+# Through this server's own Caddy, the same way deploy-staging.sh checks it.
+- name: Wait for /ready
+  ansible.builtin.shell: |
+    set -eu
+    . "./{{ groundsops_env_file }}"
+    curl --fail --silent --show-error --max-time 10 \
+      --resolve "${APP_DOMAIN}:443:127.0.0.1" "https://${APP_DOMAIN}/ready"
+  args:
+    chdir: "{{ groundsops_app_dir }}"
+  register: wait_ready
+  until: wait_ready.rc == 0
+  retries: 40
+  delay: 5
+  changed_when: false

@@ -1,0 +1,5 @@
+---
+monitoring_units:
+  - groundsops-monitor
+  - groundsops-backup
+  - groundsops-restore-check

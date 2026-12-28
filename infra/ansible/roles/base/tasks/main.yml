@@ -1,0 +1,80 @@
+---
+- name: Install base packages
+  ansible.builtin.apt:
+    name:
+      - acl
+      - ca-certificates
+      - curl
+      - git
+      - unattended-upgrades
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Look for the AWS CLI
+  ansible.builtin.command: which aws
+  register: base_aws_cli
+  changed_when: false
+  failed_when: false
+
+# Ubuntu 24.04 has no awscli package, and the backup scripts need version 2.
+- name: Install the AWS CLI
+  community.general.snap:
+    name: aws-cli
+    classic: true
+  when: base_aws_cli.rc != 0
+
+- name: Use UTC
+  community.general.timezone:
+    name: Etc/UTC
+
+- name: Create the deploy group
+  ansible.builtin.group:
+    name: "{{ groundsops_deploy_group }}"
+    system: true
+
+- name: Create the deploy user
+  ansible.builtin.user:
+    name: "{{ groundsops_deploy_user }}"
+    groups: "{{ groundsops_deploy_group }}"
+    append: true
+    shell: /bin/bash
+
+- name: Create the application directory
+  ansible.builtin.file:
+    path: "{{ groundsops_app_dir }}"
+    state: directory
+    owner: "{{ groundsops_deploy_user }}"
+    group: "{{ groundsops_deploy_group }}"
+    mode: "0755"
+
+# Dumps hold customer data, so other accounts on the server cannot open them.
+- name: Create the private backup directory
+  ansible.builtin.file:
+    path: "{{ groundsops_backup_dir }}"
+    state: directory
+    owner: "{{ groundsops_deploy_user }}"
+    group: "{{ groundsops_deploy_group }}"
+    mode: "2770"
+
+- name: Set up swap
+  when: groundsops_swap_mb > 0
+  block:
+    - name: Create the swap file
+      ansible.builtin.shell: |
+        set -eu
+        fallocate -l {{ groundsops_swap_mb }}M /swapfile
+        chmod 600 /swapfile
+        mkswap /swapfile
+      args:
+        creates: /swapfile
+
+    - name: Mount swap at boot
+      ansible.builtin.lineinfile:
+        path: /etc/fstab
+        regexp: '^/swapfile\s'
+        line: /swapfile none swap sw 0 0
+
+    - name: Turn swap on
+      ansible.builtin.command: swapon /swapfile
+      when: ansible_facts['swaptotal_mb'] == 0
+      changed_when: true

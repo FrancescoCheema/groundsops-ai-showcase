@@ -1,0 +1,38 @@
+---
+# Settings shared by every playbook. They are role defaults so that the inventory can
+# override them: a group_vars/all file next to the playbooks would win over
+# [production:vars] in inventory.ini, and production would run with staging settings.
+
+# Required. Addresses allowed to use SSH, for example ["203.0.113.10/32"].
+# Set it in inventory.ini.
+groundsops_ssh_cidrs: []
+
+# Accounts allowed to sign in over SSH.
+groundsops_ssh_users:
+  - ubuntu
+
+groundsops_app_dir: /opt/groundsops/app
+groundsops_backup_dir: /opt/groundsops/backups
+
+# .env.staging, .env.production or .env.demo
+groundsops_env_file: .env.staging
+
+# Account that runs deployments (the self-hosted GitHub runner).
+groundsops_deploy_user: github-runner
+groundsops_deploy_group: groundsops-deploy
+
+groundsops_repo: git@github.com:FrancescoCheema/GroundsOps-AI.git
+groundsops_branch: main
+
+# Optional files on the computer running Ansible. When set, they are copied to a
+# new server. Files already on the server are never overwritten.
+groundsops_deploy_key_src: ""
+groundsops_env_file_src: ""
+
+# 0 disables the swap file.
+groundsops_swap_mb: 2048
+
+# Automatic security updates reboot at this time (UTC) when needed: after the
+# 07:15 backup and before the 08:30 key rotation and 09:05 demo reset.
+groundsops_auto_reboot: true
+groundsops_auto_reboot_time: "08:00"
